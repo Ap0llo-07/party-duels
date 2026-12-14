@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16133a">
 <title>Party Duels</title>
+<meta name="description" content="Party game of quick duels. One screen hosts, everyone joins on their own phone with a QR code.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Party Duels">
+<meta property="og:description" content="Scan. Join. Duel. A party game where everyone plays on their own phone.">
+<meta property="og:url" content="https://ap0llo-07.github.io/party-duels/">
+<meta property="og:image" content="https://ap0llo-07.github.io/party-duels/icons/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="64x64" href="icons/icon-64.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -553,6 +562,19 @@ body.player #app{gap:14px}
 .pl-secret-in{padding:0 0 14px;text-align:center;display:flex;flex-direction:column;gap:6px}
 .pl-secret-in .hint{color:var(--card-muted)}
 .pl-word{font-family:var(--display);font-size:2.4rem;line-height:1.1;overflow-wrap:anywhere}
+.pl-avatars{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.pl-av{border:0;background:var(--surface-2);border-radius:12px;font-size:1.6rem;padding:6px 0;line-height:1.2}
+.pl-av.on{background:var(--gold);transform:scale(1.08)}
+.pd-score{font-family:var(--display);font-size:1.5rem;text-align:center}
+.pd-msg{text-align:center;min-height:1.5em}
+.plmini{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;user-select:none;-webkit-user-select:none;touch-action:none;color:#fff}
+.plmini.wait{background:var(--wait)}
+.plmini.lead{background:var(--surface-2)}
+.plmini.go{background:var(--go);color:#062b14}
+.plmini.done{background:var(--bg)}
+.pm-big{font-family:var(--display);font-size:clamp(2rem,11vw,3.4rem);line-height:1.1}
+.pm-huge{font-family:var(--display);font-size:clamp(4rem,30vw,9rem);line-height:1}
+.plmini small{font-size:1rem;opacity:.85}
 </style>
 </head>
 <body>
@@ -2578,7 +2600,7 @@ const clients = () => (S.net && S.net.clients) || {};
 function cidByName(name) { if (!name) return null; const l = name.toLowerCase(); const e = Object.entries(clients()).find(([, c]) => c.name.toLowerCase() === l); return e ? e[0] : null; }
 const isPhone = name => netOn() && !!cidByName(name);
 const online = cid => !!NET.conns[cid];
-const phoneBadge = name => isPhone(name) ? `<span class="ph-badge ${online(cidByName(name)) ? "" : "off"}" title="Plays on own phone" aria-label="phone">📱</span>` : "";
+const phoneBadge = name => isPhone(name) ? `<span class="ph-badge ${online(cidByName(name)) ? "" : "off"}" title="Plays on own phone" aria-hidden="true">${avatarOf(name)}</span>` : "";
 
 function netOpen(resume) {
   if (NET.peer || typeof Peer === "undefined" || isPlayerDevice()) return;
@@ -2642,6 +2664,7 @@ function netMsg(conn, m) {
     }
     const old = NET.conns[cid]; if (old && old !== conn) try { old.close(); } catch (e) {}
     cl[cid].lang = m.lang === "nl" ? "nl" : "en";
+    if (m.emoji && AVATARS.includes(m.emoji)) cl[cid].emoji = m.emoji;
     conn.cid = cid; NET.conns[cid] = conn; delete NET.last[cid];
     conn.send({t:"welcome", name, code:S.net.code});
     hostRefresh(); return;
@@ -2701,7 +2724,7 @@ function roomBlock(compact) {
 function netBigHTML() {
   if (!netOn()) return "";
   const url = joinURL(S.net.code);
-  return `<div class="netbig" data-act="netbigclose"><div class="netbig-in"><div class="eyebrow">${NT("Scan to join", "Scan om mee te doen")}</div><div class="qr big">${qrSVG(url)}</div><div class="room-code huge tnum" data-notr>${S.net.code}</div><small data-notr>${esc(siteURL())}</small><div class="names" style="justify-content:center;margin-top:12px">${Object.values(clients()).map(c => `<span class="name-chip">${esc(c.name)}</span>`).join("")}</div><p class="hint">${NT("Tap anywhere to close", "Tik ergens om te sluiten")}</p></div></div>`;
+  return `<div class="netbig" data-act="netbigclose"><div class="netbig-in"><div class="eyebrow">${NT("Scan to join", "Scan om mee te doen")}</div><div class="qr big">${qrSVG(url)}</div><div class="room-code huge tnum" data-notr>${S.net.code}</div><small data-notr>${esc(siteURL())}</small><div class="names" style="justify-content:center;margin-top:12px">${Object.values(clients()).map(c => `<span class="name-chip">${c.emoji || "📱"} ${esc(c.name)}</span>`).join("")}</div><p class="hint">${NT("Tap anywhere to close", "Tik ergens om te sluiten")}</p></div></div>`;
 }
 
 /* bet screen with phones: phone players bet at the same time on their phone */
@@ -2839,7 +2862,7 @@ function netSync() {
 
 /* hooks into the existing app */
 function netInstall() {
-  netInstallSecrets();
+  netInstallSecrets(); netInstallPhoneDuels();
   const origBet = VIEWS.bet, origSides = VIEWS.sides, origSetup = VIEWS.setup, origHome = VIEWS.home, origTop = topbar, origResult = VIEWS.result;
   const anyPhoneBettor = () => netOn() && S.game && S.game.duel && S.game.duel.order.some(id => isPhone(P(id).name));
   VIEWS.bet = () => anyPhoneBettor() ? netBetView(origBet) : origBet();
@@ -2903,6 +2926,7 @@ function netInstall() {
 /* called at the end of every host render */
 function netAfterRender() {
   if (isPlayerDevice()) return;
+  wakeCheck();
   let ov = document.getElementById("netov");
   if (NET.big && netOn()) { if (!ov) { ov = document.createElement("div"); ov.id = "netov"; document.body.appendChild(ov); ov.addEventListener("click", () => { NET.big = false; render(); }); } ov.innerHTML = netBigHTML(); }
   else if (ov) ov.remove();
@@ -2912,10 +2936,10 @@ function netAfterRender() {
 /* ===== player side (this device is a controller) ===== */
 const PL_KEY = "partyduels.player";
 function plStore() { try { return JSON.parse(localStorage.getItem(PL_KEY)) || {}; } catch (e) { return {}; } }
-function plSave() { try { localStorage.setItem(PL_KEY, JSON.stringify({cid:PL.cid, name:PL.name, lang:LANG, rooms:PL.rooms})); } catch (e) {} }
+function plSave() { try { localStorage.setItem(PL_KEY, JSON.stringify({cid:PL.cid, name:PL.name, emoji:PL.emoji, lang:LANG, rooms:PL.rooms})); } catch (e) {} }
 function startPlayer(code) {
   const st = plStore();
-  PL = {code, cid:st.cid || (Math.random().toString(36).slice(2) + Date.now().toString(36)), name:st.name || "", rooms:st.rooms || {}, state:"join", html:"", err:"", peer:null, conn:null, tries:0, buzzed:{}};
+  PL = {code, cid:st.cid || (Math.random().toString(36).slice(2) + Date.now().toString(36)), name:st.name || "", emoji:st.emoji || AVATARS[Math.floor(Math.random() * AVATARS.length)], rooms:st.rooms || {}, state:"join", html:"", err:"", peer:null, conn:null, tries:0, buzzed:{}};
   document.body.classList.add("player");
   // returning to the same room: reconnect straight away
   if (PL.rooms[code] && PL.name) plConnect(); else plRender();
@@ -2928,6 +2952,7 @@ function startPlayer(code) {
     if (a === "leave") { plSend({t:"bye"}); delete PL.rooms[PL.code]; plSave(); location.href = location.pathname; }
     if (a === "home") location.href = location.pathname;
     if (a === "retry") { PL.err = ""; plConnect(); }
+    if (a === "av") { PL.emoji = x.dataset.e; const keep = [$("#plcode").value, $("#plname").value]; plRender(); $("#plcode").value = keep[0]; $("#plname").value = keep[1]; plSave(); }
   });
   app.addEventListener("submit", e => {
     if (e.target.id !== "joinform") return; e.preventDefault();
@@ -2946,7 +2971,7 @@ function plConnect() {
     const conn = PL.peer.connect(PJ_PREFIX + PL.code, {reliable:true});
     PL.conn = conn;
     const to = setTimeout(() => { if (PL.conn === conn && !conn.open) { try { conn.close(); } catch (e) {} if (!PL.joined && !PL.rooms[PL.code]) plNoRoom(); else plLost(); } }, 9000);
-    conn.on("open", () => { clearTimeout(to); conn.send({t:"hello", cid:PL.cid, name:PL.name, lang:LANG}); });
+    conn.on("open", () => { clearTimeout(to); conn.send({t:"hello", cid:PL.cid, name:PL.name, lang:LANG, emoji:PL.emoji}); });
     conn.on("data", m => plMsg(m));
     conn.on("close", () => { if (PL.conn === conn) plLost(); });
     conn.on("error", () => {});
@@ -2974,6 +2999,8 @@ function plMsg(m) {
   if (!m || typeof m !== "object") return;
   if (m.t === "welcome") { PL.joined = true; PL.state = "in"; PL.tries = 0; PL.name = m.name; PL.rooms = {[PL.code]:1}; plSave(); plRender(); }
   else if (m.t === "view") { PL.html = m.html; if (PL.state !== "in") PL.state = "in"; plRender(); }
+  else if (m.t === "mini") plMini(m);
+  else if (m.t === "miniend") plMiniEnd();
   else if (m.t === "toast") { toast(m.msg, 2600); if (m.buzz) buzz(m.buzz); }
   else if (m.t === "err") {
     PL.state = "join"; PL.err = m.code === "taken" ? NT("Someone in this room already uses that name. Pick another.", "Iemand in deze kamer heeft die naam al. Kies een andere.") : m.code === "full" ? NT("This room is full (16 players).", "Deze kamer is vol (16 spelers).") : NT("Type your name first", "Vul eerst je naam in");
@@ -2990,20 +3017,21 @@ function plRender() {
   if (P_.state === "join") body = `<section class="pass"><div class="eyebrow">${NT("Join a game", "Meedoen")}</div><h2>${NT("What's your name?", "Hoe heet je?")}</h2></section>
     <form id="joinform" class="block pl-join"><label class="hint" for="plcode">${NT("Room code", "Kamercode")}</label><input id="plcode" class="pl-code-in" maxlength="4" value="${esc(P_.code || "")}" autocomplete="off" autocapitalize="characters" data-notr>
     <label class="hint" for="plname">${NT("Your name", "Je naam")}</label><input id="plname" maxlength="16" value="${esc(P_.name)}" placeholder="${NT("Name", "Naam")}" autocomplete="nickname" enterkeyhint="go">
+    <span class="hint" style="text-align:left;font-weight:700">${NT("Pick your avatar", "Kies je avatar")}</span><div class="pl-avatars">${AVATARS.map(e => `<button type="button" class="pl-av ${e === P_.emoji ? "on" : ""}" data-pl="av" data-e="${e}" aria-pressed="${e === P_.emoji}">${e}</button>`).join("")}</div>
     ${P_.err ? `<p class="pl-err">${esc(P_.err)}</p>` : ""}<button class="btn primary big" type="submit">${NT("Join", "Doe mee")}</button></form>
     <button class="linkbtn" data-pl="home">${NT("Host a game on this device instead", "Host zelf een spel op dit toestel")}</button>`;
   else if (P_.state === "connecting") body = pvWaitPl(NT("Joining room", "Kamer binnengaan") + " " + P_.code + "…");
   else if (P_.state === "closed") body = pvWaitPl(NT("The host closed the room", "De host heeft de kamer gesloten"), `<button class="btn primary big" data-pl="home">${NT("Open Party Duels", "Open Party Duels")}</button>`);
   else if (P_.state === "kicked") body = pvWaitPl(NT("You were removed from the game", "Je bent uit het spel gehaald"), `<button class="btn primary big" data-pl="retry">${NT("Join again", "Opnieuw meedoen")}</button>`);
   else {
-    body = `<div class="pl-me"><span class="ph-badge">📱</span><b data-notr>${esc(P_.name)}</b><span class="pl-room" data-notr>${P_.code}</span>${P_.state === "lost" ? `<span class="pl-lost">${NT("reconnecting…", "opnieuw verbinden…")}</span>` : ""}</div>` + (P_.html || pvWaitPl("…", ""))
+    body = `<div class="pl-me"><span class="ph-badge">${P_.emoji || "📱"}</span><b data-notr>${esc(P_.name)}</b><span class="pl-room" data-notr>${P_.code}</span>${P_.state === "lost" ? `<span class="pl-lost">${NT("reconnecting…", "opnieuw verbinden…")}</span>` : ""}</div>` + (P_.html || pvWaitPl("…", ""))
       + `<button class="linkbtn pl-leave" data-pl="leave">${NT("Leave the game", "Spel verlaten")}</button>`;
   }
   const os = app.querySelector(".pl-secret[open] .pl-secret-in"), openKey = os ? os.innerHTML : null;
   app.innerHTML = plHeader() + body;
   if (openKey) { const ns = app.querySelector(".pl-secret .pl-secret-in"); if (ns && ns.innerHTML === openKey) ns.parentElement.open = true; }
   const bz = app.querySelector("[data-buzz]"); if (bz && !P_.buzzed[bz.dataset.buzz]) { P_.buzzed[bz.dataset.buzz] = 1; buzz([200, 80, 200]); beep(520, .15); }
-  applySkin();
+  applySkin(); wakeCheck();
   if (P_.state === "join") { const i = $(P_.code && P_.code.length === 4 ? "#plname" : "#plcode"); if (i && !("ontouchstart" in window)) i.focus(); }
 }
 function pvWaitPl(t, extra) { return `<section class="pl-wait"><div class="pl-pulse" aria-hidden="true">📱</div><h2>${t}</h2>${extra || ""}</section>`; }
@@ -3097,6 +3125,99 @@ function installBtn() {
   if (isStandalone() || !(INSTALL_EVT || isIOS())) return "";
   return `<button class="roster-btn sub installbtn" data-act="install"><span class="rb-ico" aria-hidden="true">⬇️</span><span class="rb-text"><b>${NT("Install as an app", "Installeer als app")}</b><small>${NT("Full screen, works offline, icon on your home screen", "Volledig scherm, werkt offline, icoon op je beginscherm")}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
 }
+
+/* ===== duels played on the duelists' own phones (Quick Draw, Button Bash) ===== */
+NET.mini = null;
+function phoneDuelOK(names) { return netOn() && names.length === 2 && names.every(n => { const c = cidByName(n); return c && online(c); }); }
+function netInstallPhoneDuels() {
+  const oR = H.reaction, oT = H.taprace;
+  const make = (kind, orig) => (box, ctx, spec) => {
+    const names = ctx.names; if (!phoneDuelOK(names)) return orig(box, ctx, spec);
+    const nl = LANG === "nl", to = spec.to || 1, sc = [0, 0];
+    const T = nl ? {lab:kind === "reaction" ? "Quick Draw op jullie telefoons" : "Button Bash op jullie telefoons", start:"Start ronde", next:"Volgende ronde", again:"Opnieuw", here:"Speel toch op dit scherm", wait:"Kijk op je telefoon…", early:n => `${n} tikte te vroeg!`, ms:(n, x) => `${n} in ${x} ms`, taps:(n, x) => `${n}: ${x} tikken`, takes:n => `${n} wint het duel!`, tie:"Gelijk! Nog een keer.", first:`Eerst ${to}`} :
+      {lab:kind === "reaction" ? "Quick Draw on your phones" : "Button Bash on your phones", start:"Start round", next:"Next round", again:"Play again", here:"Play on this screen instead", wait:"Look at your phone…", early:n => `${n} tapped too early!`, ms:(n, x) => `${n} in ${x} ms`, taps:(n, x) => `${n}: ${x} taps`, takes:n => `${n} takes the duel!`, tie:"A tie! Go again.", first:`First to ${to}`};
+    box.innerHTML = `<div class="tool-label">📱 ${T.lab}</div><div class="pd-score tnum" data-notr></div><div class="msg pd-msg"></div><div class="row"><button class="btn primary" data-x="go">${T.start}</button></div><button class="linkbtn" data-x="here">${T.here}</button>`;
+    const q = x => box.querySelector(x), msg = q(".pd-msg"), go = q('[data-x="go"]'), score = q(".pd-score");
+    const show = () => { score.innerHTML = `<span style="color:var(--a)">${esc(names[0])}</span> ${sc[0]} – ${sc[1]} <span style="color:var(--b)">${esc(names[1])}</span>${kind === "reaction" ? `<small class="hint"> · ${T.first}</small>` : ""}`; };
+    let round = null, done = false;
+    const finish = () => {
+      const r = round, res = r.res; round = null; let w = -1, line = "";
+      if (kind === "reaction") {
+        const e = res.map(x => !!x.early);
+        if (e[0] && e[1]) line = T.tie; else if (e[0] || e[1]) { w = e[0] ? 1 : 0; line = T.early(names[1 - w]); }
+        else { const ms = res.map(x => +x.ms || 99999); if (ms[0] === ms[1]) line = T.tie; else { w = ms[0] < ms[1] ? 0 : 1; line = `${T.ms(names[0], ms[0])} · ${T.ms(names[1], ms[1])}`; } }
+      } else {
+        const t = res.map(x => +x.taps || 0); line = `${T.taps(names[0], t[0])} · ${T.taps(names[1], t[1])}`; if (t[0] !== t[1]) w = t[0] > t[1] ? 0 : 1; else line += ". " + T.tie;
+      }
+      if (w >= 0) sc[w]++;
+      show(); beep(w ? 700 : 520, .2);
+      const won = w >= 0 && sc[w] >= to;
+      msg.innerHTML = esc(line) + (won ? `<br><b>${esc(T.takes(names[w]))}</b>` : "");
+      if (won) { ctx.suggest(w); done = true; go.textContent = T.again; } else go.textContent = T.next;
+      go.hidden = false;
+      names.forEach((n, i) => netToast(n, w < 0 ? T.tie : w === i ? (nl ? "🏆 Ronde voor jou!" : "🏆 You win the round!") : (nl ? "Ronde voor " : "Round to ") + names[w], w === i ? 0 : 120));
+    };
+    go.onclick = () => {
+      if (!phoneDuelOK(names)) { toast(nl ? "Een telefoon is offline. Speel op dit scherm." : "A phone is offline. Play on this screen."); return; }
+      if (done) { done = false; sc[0] = sc[1] = 0; ctx.suggest(-1); show(); }
+      const id = Math.random().toString(36).slice(2, 8);
+      round = {id, res:[null, null]}; go.hidden = true; msg.textContent = T.wait;
+      const m = kind === "reaction" ? {t:"mini", kind, id, delay:1500 + rnd(3500)} : {t:"mini", kind, id, secs:spec.secs || 10};
+      names.forEach(n => netSend(cidByName(n), m));
+      NET.mini = {id, take(name, d) { const i = names.indexOf(name); if (i < 0 || !round || round.id !== id || round.res[i]) return; round.res[i] = d; if (round.res[0] && round.res[1]) finish(); }};
+    };
+    q('[data-x="here"]').onclick = () => { NET.mini = null; names.forEach(n => netSend(cidByName(n), {t:"miniend"})); box.innerHTML = ""; box.style.padding = ""; orig(box, ctx, spec); };
+    HCLEAN.push(() => { NET.mini = null; names.forEach(n => { const c = cidByName(n); if (c) netSend(c, {t:"miniend"}); }); });
+    show();
+  };
+  H.reaction = make("reaction", oR);
+  H.taprace = make("taprace", oT);
+  PACT.mini = (cid, d) => { if (NET.mini && d && d.id === NET.mini.id) NET.mini.take(clients()[cid].name, {early:!!d.early, ms:+d.ms || 0, taps:+d.taps || 0}); };
+}
+
+/* phone side of those duels */
+function plMini(m) {
+  plMiniEnd();
+  const el = document.createElement("div"); el.id = "plmini"; el.className = "plmini wait"; document.body.appendChild(el);
+  const send = d => plSend({t:"act", a:"mini", d:Object.assign({id:m.id}, d)});
+  const done = txt => { el.className = "plmini done"; el.innerHTML = `<div class="pm-big">${txt}</div><small>${NT("Look at the host screen", "Kijk op het hoofdscherm")}</small>`; timers.push(setTimeout(() => { if (document.getElementById("plmini") === el) plMiniEnd(); }, 2500)); };
+  let timers = [];
+  PL.miniClean = () => timers.forEach(clearTimeout);
+  if (m.kind === "reaction") {
+    let state = "wait", t0 = 0;
+    el.innerHTML = `<div class="pm-big">${NT("Wait for green…", "Wacht op groen…")}</div><small>${NT("Tap as soon as the screen turns green", "Tik zodra het scherm groen wordt")}</small>`;
+    timers.push(setTimeout(() => { if (state !== "wait") return; state = "go"; t0 = performance.now(); el.className = "plmini go"; el.innerHTML = `<div class="pm-huge">${NT("TAP!", "TIK!")}</div>`; buzz(60); beep(1300, .12, "square");
+      timers.push(setTimeout(() => { if (state === "go") { state = "done"; send({ms:9999}); done(NT("Too slow!", "Te traag!")); } }, 5000)); }, Math.max(800, +m.delay || 2500)));
+    el.addEventListener("pointerdown", e => { e.preventDefault();
+      if (state === "wait") { state = "done"; send({early:1}); beep(220, .25); done(NT("Too early!", "Te vroeg!")); }
+      else if (state === "go") { state = "done"; const ms = Math.round(performance.now() - t0); send({ms}); done(`${ms} ms`); } });
+  } else {
+    let state = "lead", n = 0, tEnd = 0, raf = 0; const secs = +m.secs || 10;
+    el.className = "plmini lead";
+    const cnt = k => { el.innerHTML = `<div class="pm-huge">${k}</div><small>${NT("Tap as fast as you can", "Tik zo snel als je kan")}</small>`; beep(660, .08); };
+    cnt(3); timers.push(setTimeout(() => cnt(2), 800)); timers.push(setTimeout(() => cnt(1), 1600));
+    timers.push(setTimeout(() => {
+      state = "run"; el.className = "plmini go"; tEnd = performance.now() + secs * 1000; beep(1300, .12, "square"); buzz(60);
+      el.innerHTML = `<div class="pm-huge tnum" id="pmn">0</div><small class="tnum" id="pmt">${secs}.0 s</small>`;
+      const loop = () => { const l = tEnd - performance.now(); const t = document.getElementById("pmt"); if (l <= 0) { state = "done"; send({taps:n}); alarm(); done(`${n} ${NT("taps", "tikken")}`); return; } if (t) t.textContent = (l / 1000).toFixed(1) + " s"; raf = requestAnimationFrame(loop); };
+      loop(); PL.miniClean = () => { timers.forEach(clearTimeout); cancelAnimationFrame(raf); };
+    }, 2400));
+    el.addEventListener("pointerdown", e => { e.preventDefault(); if (state !== "run") return; n++; const x = document.getElementById("pmn"); if (x) x.textContent = n; });
+  }
+}
+function plMiniEnd() { if (PL && PL.miniClean) { PL.miniClean(); PL.miniClean = null; } const el = document.getElementById("plmini"); if (el) el.remove(); }
+
+/* ===== keep the screen awake while playing ===== */
+let WAKE = null;
+async function wakeOn() { try { if (!WAKE && navigator.wakeLock && document.visibilityState === "visible") { WAKE = await navigator.wakeLock.request("screen"); WAKE.addEventListener("release", () => { WAKE = null; }); } } catch (e) { WAKE = null; } }
+function wakeOff() { try { WAKE && WAKE.release(); } catch (e) {} WAKE = null; }
+function wakeCheck() { const want = isPlayerDevice() ? PL.state === "in" || PL.state === "lost" : !!(S && (S.game || (S.tour && !S.tour.done) || netOn())); if (want) wakeOn(); else wakeOff(); }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { WAKE = null; wakeCheck(); } });
+addEventListener("pointerdown", () => wakeCheck(), {passive:true});
+
+/* ===== emoji avatars ===== */
+const AVATARS = ["🦊","🐸","🐼","🦄","🐙","🦁","🐵","🐧","🦖","🐝","🍕","🌮","🍩","🎸","🚀","👽","🤖","👑","🔥","⚡"];
+const avatarOf = name => { const c = cidByName(name); return (c && clients()[c].emoji) || "📱"; };
 
 </script>
 <script>
