@@ -2583,7 +2583,7 @@ function pjOpts() {
 const newCode = () => Array.from({length:4}, () => CODE_CHARS[rnd(CODE_CHARS.length)]).join("");
 function joinURL(code) {
   const u = new URL(location.href); const pj = u.searchParams.get("pj");
-  u.search = ""; u.hash = ""; u.pathname = u.pathname.replace(/index\.html$/, "");
+  u.search = ""; u.hash = "";
   u.searchParams.set("r", code); if (pj) u.searchParams.set("pj", pj);
   return u.toString();
 }
